@@ -1,0 +1,21 @@
+{
+  "name": "frontend",
+  "version": "1.0.0",
+  "scripts": {
+    "test": "node test.mjs",
+    "build": "node build.mjs",
+    "check": "tsc --noEmit --strict --skipLibCheck --target es2022 --module preserve app.ts && biome lint app.ts *.mjs"
+  },
+  "license": "Apache-2.0",
+  "type": "commonjs",
+  "dependencies": {
+    "@biomejs/biome": "^2.6.12",
+    "@zxing/browser": "^0.2.1",
+    "esbuild": "^0.28.2",
+    "typescript": "^7.1.2"
+  },
+  "devDependencies": {
+    "playwright": "^1.66.1",
+    "qrcode-generator": "2.0.4"
+  }
+}

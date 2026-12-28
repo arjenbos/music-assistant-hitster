@@ -1,0 +1,4 @@
+[
+  {"region":"nl","edition":"Demo-01","card":"001","track":"library://track/42"},
+  {"region":"de","edition":"Demo-02","card":"0002","track":"spotify://track/aaaaaaaaaaaaaaaaaaaaaa"}
+]

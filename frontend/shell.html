@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Card Scanner</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#0d2223;color:#edfff6;font:16px/1.5 system-ui}
+main{width:min(100%,460px);margin:auto;padding:20px}
+h1{font-size:23px;letter-spacing:-.7px;display:flex;align-items:center;gap:12px}
+svg{width:36px}p,label,summary{color:#b4cdc7}summary{cursor:pointer}
+output{display:block;color:#ffca89;margin:12px 0;min-height:24px}
+button,input,select{font:inherit;border:1px solid #406461;border-radius:14px;background:#193737;color:inherit;padding:12px;width:100%;margin:5px 0;min-height:50px}
+button{cursor:pointer;font-weight:600}button:active{transform:scale(.97)}button:disabled{opacity:.45}
+.primary{background:#aaf3cd;color:#103a32;border:0}
+.frame{position:relative;background:#112b2c;border-radius:24px;overflow:hidden;margin:12px 0;aspect-ratio:1.55}
+.frame:after{content:"";position:absolute;inset:12% 25%;border:3px solid #aaf3cd;border-radius:18px;box-shadow:0 0 0 200px #061e2055}
+video{width:100%;height:100%;object-fit:cover}nav{display:flex;gap:8px;margin-bottom:14px}
+details{margin-top:14px}input{min-width:0}
+</style>
+<main>
+<h1><svg viewBox="0 0 64 64" aria-hidden="true"><path d="M12 24V12h12m16 0h12v12m0 16v12H40m-16 0H12V40" stroke="#abf2cb" fill="none" stroke-width="4"/><path fill="#ffbf70" d="M25 19v26l21-13Z"/></svg>Card Scanner</h1>
+<form id="pair"><p>Open Card Scanner in Music Assistant to get a one-time pairing code.</p>
+<label>Pairing code<input id="code" required maxlength="10" autocomplete="off" autocapitalize="none" spellcheck="false"></label><button class="primary">Connect</button></form>
+<output id="status" aria-live="polite"></output>
+<section hidden id="panel">
+<label>Speaker or group<select id="player"></select></label>
+<div class="frame"><video muted playsinline></video></div>
+<button class="primary" id="scan">Scan card</button>
+<nav><button id="toggle">Play</button><button id="stop">Stop</button><button id="restart">Restart</button></nav>
+<details><summary>Enter card manually</summary><form id="manual"><input aria-label="Card URL" id="url" type="url" maxlength="256" placeholder="Paste card URL" required autocomplete="off"><button>Use card</button></form></details>
+</section></main><!--bundle--></html>

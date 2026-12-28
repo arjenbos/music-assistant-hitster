@@ -1,0 +1,8 @@
+{
+  "type":"plugin","domain":"card_scanner","name":"Card Scanner","stage":"alpha",
+  "description":"Scan physical cards to play exact tracks on your speakers.",
+  "codeowners":["@arjenbos"],"requirements":[],"multi_instance":false,
+  "support_url":"https://github.com/arjenbos/music-assistant-hitster/issues",
+  "documentation":"https://github.com/arjenbos/music-assistant-hitster#readme",
+  "page":{"label":"Card Scanner","scope":"queues.control","icon":"mdi-qrcode-scan"}
+}

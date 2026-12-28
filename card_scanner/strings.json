@@ -1,0 +1,10 @@
+{
+ "config_entries":{
+ "player":{"label":"Default speaker or group"},
+ "spotify":{"label":"Spotify account","description":"Select an available Premium source for Spotify cards."},
+ "cards":{"label":"Card mapping (JSON)","description":"Paste a JSON array from your private mapping file. See the documentation for the format."},
+ "auto":{"label":"Play immediately after scanning"},
+ "seconds":{"label":"Playback limit in seconds","description":"Zero plays the full track."},
+ "open":{"label":"Open Card Scanner pairing"}
+ }
+}
