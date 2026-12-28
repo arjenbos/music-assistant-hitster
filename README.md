@@ -1,61 +1,77 @@
-# Card Scanner
+# Card Scanner for Music Assistant
 
-An independent Music Assistant community plugin for scanning your own physical HITSTER cards. It asks Music Assistant (MA) to play one exact track on an existing speaker or group. It has no affiliation with the game vendor. No game, deck, artwork, commercial mapping database or audio is included.
+Scan a physical HITSTER card with your phone and play its track through Music Assistant. Choose a speaker or group, play the whole song or set a time limit, and use the scanner's pause, restart and stop controls. The scanner keeps the song title and artist off its screen.
 
-## Compatibility
+Card Scanner is an independent community plugin. Bring your own card-to-track mappings and play from Spotify Premium or the Local files provider you've already set up in Music Assistant.
 
-| Component | Support |
-| --- | --- |
-| MA server | Development target [2.12.0.dev2026122803](https://github.com/music-assistant/server/tree/d78a9cec44060c42ffd90612a745706c7c298acd), pinned in the official template lockfile |
-| Python | Template requires 3.14 or newer. Tested with CPython 3.14.10 on Linux |
-| Older and newer MA builds | Unverified, including 2.11. This plugin depends on provider pages, scope checks, player availability and the server-side queue session API of the pin |
-| Browser | Chromium automated tests with a synthetic camera. iPhone Safari over trusted HTTPS is the intended device and still needs hardware testing |
-| Audio | Authorized Spotify Premium or the MA Local files provider. No separate Spotify login in the scanner |
+## Install Card Scanner
 
-The server fixture tests discovery, pairing, settings, reload, HTTP, playback requests with simulated music and player calls, and unload. It cannot certify a physical edition, a real account, group synchronization or sound output.
+Card Scanner is an alpha plugin distributed from this repository. The tested Music Assistant build is **2.12.0.dev2026122803**. Compatibility with other builds, including 2.11, is unverified. Use a separate test machine or VM if you already run Music Assistant.
 
-## Install on an isolated test server
+### Use the pinned test server
 
-Use a separate VM or Proxmox CT with its own data, network and ports. Keep the production server out of this test. Use Linux, uv, Git, Python 3.14 and FFmpeg 8+ as recommended by the [template](https://github.com/music-assistant/community-provider-template). The fixture ran here with FFmpeg 7.1.5 without rendering audio.
-
-From this repository root run
+On Linux, install Git, [uv](https://docs.astral.sh/uv/) and FFmpeg 8 or newer. The checkout uses Python 3.14 and includes the built scanner, so you only need Node.js if you plan to change the frontend.
 
 ```sh
-uv sync --locked
-scripts/run.sh
+git clone https://github.com/arjenbos/music-assistant-hitster.git
+cd music-assistant-hitster
+uv sync --locked --python 3.14
+./scripts/run.sh
 ```
 
-The script uses Python development mode and points MA at this repository with `--dev-providers-dir .`. State stays in `.data/`. Follow the startup URL, create a test administrator and add **Card Scanner** from the available providers. The bundled frontend is ready to serve. No Node process runs on the server.
+Open the setup address printed in the terminal and create a test administrator. In Music Assistant, go to **Settings → Providers**, choose **Add provider**, and select **Card Scanner**. The script loads the plugin from your checkout and stores test server data in `.data/`.
 
-For a **public** development branch, the [upstream development guide](https://contributors.music-assistant.io/providers/building-a-provider/) also describes a moving nightly image. Only use this example inside a dedicated isolated host after replacing the repository and branch. The nightly may differ from the pin.
+### Use Docker with the Music Assistant nightly
+
+This option uses the development image's repository loader and requires a publicly accessible checkout of the repository on GitHub. Run it on a separate Linux host or VM because the container shares the host's network ports. The nightly image may use a different server version from the tested build.
 
 ```sh
-docker run --rm --network host -v ma-card-scanner-test:/data \
-  -e PROVIDER_REPO=owner/repository@branch ghcr.io/music-assistant/server:dev
+docker run --rm --network host \
+  -v ma-card-scanner-test:/data \
+  -e PROVIDER_REPO=arjenbos/music-assistant-hitster@main \
+  ghcr.io/music-assistant/server:dev
 ```
 
-## Set up the scanner
+Open `http://<test-host>:8095`, finish Music Assistant setup, and add **Card Scanner** under **Settings → Providers**. The named volume keeps your test settings between runs. See the [Music Assistant provider installation guide](https://contributors.music-assistant.io/providers/building-a-provider/).
 
-1. Configure MA playback first. Verify the test user can play a track on the desired speaker or preconfigured group. Enable Local files and scan the library, or authorize a [Spotify Premium source](https://www.music-assistant.io/music-providers/spotify/) in MA.
-2. Open Card Scanner settings. Choose a default available speaker and the specific Spotify account if used. Names are displayed and instance IDs are stored. Paste the entire private mapping array into **Card mapping (JSON)**. Enable immediate playback or require a tap on Play. The time limit is 0 for a full track or 1–3600 seconds. Save and allow MA to reload the plugin.
-3. Choose **Open Card Scanner pairing** in settings or **Card Scanner** in the MA menu. The signed-in page gives you a single-use code for two minutes. Open `https://<your-ma-host>/card-scanner` in a separate Safari tab and enter the code. Bookmark only that plain address. MA's provider page has a sandboxed opaque origin, so the camera needs this separate top-level page.
-4. Select the speaker and tap **Scan card**. Allow camera access, center the code or use **Enter card manually**. Frames stay in the browser. The scanner closes the camera after a decode, on pause and on leaving the page. Tap **Scan another card** to rearm it, even for the same card. Restart plays the current scanner item from the beginning.
+## Play your first card
 
-### Private mapping
+1. **Check playback in Music Assistant.** Set up a Spotify Premium provider or import tracks with **Local files**. Confirm that you can play a track on the speaker or group you want to use.
+2. **Add a card mapping.** In Card Scanner settings, paste a JSON array into **Card mapping (JSON)**. Start with one card using the example below. Choose a default speaker or group and, if you use Spotify, select your Spotify account there too. Save the settings.
+3. **Pair your phone.** Choose **Open Card Scanner pairing** in settings or **Card Scanner** in the Music Assistant menu. Open `https://<your-music-assistant-host>/card-scanner` in a separate Safari tab and enter the one-time code within two minutes. Use the same host you use to access Music Assistant.
+4. **Scan a card.** Select the speaker, tap **Scan card**, and allow camera access. You can also paste the full card URL under **Enter card manually**. Tap **Scan another card** to scan again.
 
-Copy [examples/cards.json](examples/cards.json) to an ignored `cards.json` in the repository root. Replace the synthetic values with your own identifiers. MA stores the pasted JSON in provider settings. File changes require pasting and saving again.
+Cards play automatically by default. Turn off **Play immediately after scanning** if you prefer to press Play yourself. Leave the playback limit at `0` for the whole song or enter a limit between 1 and 3,600 seconds.
+
+### Make a card mapping
+
+For a card with the example URL `https://www.hitstergame.com/nl/Demo-01/001`, the path gives you the region `nl`, the edition `Demo-01`, and the card number `001`.
 
 ```json
-[{"region":"nl","edition":"Demo-01","card":"001","track":"library://track/42"}]
+[
+  {
+    "region": "nl",
+    "edition": "Demo-01",
+    "card": "001",
+    "track": "library://track/42"
+  }
+]
 ```
 
-This example matches `https://www.hitstergame.com/nl/Demo-01/001`. The [community report](https://github.com/team-spotube/spotube/issues/2258) describes a three-part HTTP format. This adapter accepts literal lowercase http or https, the exact host www.hitstergame.com and exactly three path segments. Region is two lowercase ASCII letters, edition is 1–48 ASCII letters, digits, underscores or hyphens, and card is 1–12 digits. Preserve zeroes and case. No query, fragment, extra slash, port, escaped characters or two-segment editions. A URL is only an identifier, never fetched. Verify the format against your cards.
+Replace the example values with your card's path and its track reference. Use one row per card and keep all four values in quotes. Preserve letter case and leading zeroes, and include each card only once. To add more cards, paste the updated array into settings and save again. Keep your mapping file private. The [example mapping file](examples/cards.json) includes both track types.
 
-The array may contain up to one million characters. Each row has exactly the four string fields shown. Duplicate fields or card keys invalidate the update. Use a positive MA library track ID of at most 18 digits with an available Local files mapping, or `spotify://track/` followed by the exact 22 alphanumeric characters from the Spotify track ID. Albums, playlists, file paths and arbitrary links are rejected. The index is built on load and needs no online refresh. Remote mapping is disabled because permission for automated use and redistribution of the reported vendor database has not been established.
+| Source | What goes in the `track` field |
+| --- | --- |
+| Spotify Premium | `spotify://track/<id>`, using the 22-character ID after `/track/` in a Spotify share link. Leave out the query string. |
+| Local files | `library://track/<id>`, using the numeric Music Assistant library track ID. The track must be available through **Local files**. |
 
-### HTTPS and security
+Supported card URLs use `http://www.hitstergame.com/<region>/<edition>/<card>` or the same address with HTTPS. Use a two-letter lowercase region, an edition made of letters, digits, hyphens or underscores, and a card number made of digits. The scanner expects exactly those three path segments, with no trailing slash, query string or fragment. Card Scanner reads the address as an identifier and uses your mapping. A vendor lookup would require permission for automated use, so the current release uses private mappings.
 
-Restrict the MA web port and reverse proxy to trusted devices on your private network. The plugin registers the static page and API on MA's existing web listener. They inherit its network exposure. Serve MA at the host root, including its provider pages, API and WebSocket paths. For example, adapt this Caddy site to your private DNS and actual MA web port.
+## Enable the phone camera
+
+Safari requires HTTPS with a certificate your phone trusts. If you already access Music Assistant through trusted HTTPS, use that address and append `/card-scanner`. On plain HTTP, use manual entry on a trusted network while testing.
+
+For a private Caddy setup, point your local DNS name at Caddy and proxy Music Assistant at the root of the site. Replace the upstream address and port with your Music Assistant server.
 
 ```caddyfile
 music.home.arpa {
@@ -64,22 +80,23 @@ music.home.arpa {
 }
 ```
 
-Trust the issuing CA on the phone, enable full certificate trust if using your own CA, and allow Safari camera permission. Preserve Authorization headers and request bodies. Avoid caching or logging credentials, provider page URLs or POST bodies. Do not expose the site to the public internet.
+Install and trust Caddy's issuing CA on the phone for this example. Keep the site on your private network. Use a signed-in Music Assistant account that can read the library and control the chosen player and queue. Group playback also requires access to the group members. Keep pairing codes private. Scanner sessions last up to two hours. Pairing again replaces the previous session for that account.
 
-The signed-in user must have library read, player read/control and queue read/control scopes, plus access to the page, selected source, speaker, queue owner and group members. Guests are refused. MA resolves the user again on each authenticated request. Pairing grants a scanner-only bearer session held in tab memory for up to two hours. Pairing again as that user revokes the old session. Reloading the plugin clears all sessions. Closing the tab discards its key. MA logout alone does not revoke a scanner key. No ambient cookies authenticate scanner requests. The server accepts uncompressed JSON up to 1024 bytes with a known length and limits all clients together to 240 requests and 20 pairing attempts per minute.
+## Troubleshooting
 
-## Playback and troubleshooting
+| What you see | What to check |
+| --- | --- |
+| Card Scanner is missing from the provider list | Start Music Assistant with the checkout script or the Docker development image above. Check the startup logs for a provider load error. |
+| Safari can't open the camera | Open the scanner in its own tab over trusted HTTPS and check Safari's camera permission. Use manual entry to test the rest of the setup. |
+| Pairing code is rejected | Get a fresh code from Music Assistant and enter it within two minutes. |
+| The speaker list is empty | Confirm the speaker is available, your account can control it, and it has an active Music Assistant queue. Check group member access if you use a group. |
+| A card doesn't play | Compare the card URL with your mapping, especially leading zeroes. Test the exact track on the chosen speaker and confirm your account can use that music source. |
 
-- Each successful scan replaces the active MA queue with one track, with shuffle, repeat, radio and autoplay disabled. This changes those queue settings. The plugin does not set volume or edit groups. Avoid selecting a shared group unless every listener expects playback.
-- The plugin looks up the chosen Spotify instance or checks a local file through its provider. It does no title search. MA retains final stream selection and can use its own alternative-source logic. For strict source isolation, use a test account with access only to the intended source. A playback failure after MA accepts a replacement cannot restore the old queue.
-- Lookups time out after 15 seconds. The latest accepted lookup wins per queue. Controls and time limits check the scanner's queue item and MA playback session. A change of owner, source access or session can prevent a timed stop. Timing counts confirmed playing intervals in quarter-second steps and excludes pauses. Network and speaker latency affect accuracy.
-- **No speakers** — check player availability, audio protocol, group membership and user filters. A player on an external source may have no active MA queue. Select its MA queue first. Reconnect after changing devices or access.
-- **Check card, source and speaker** — compare the exact printed URL with your JSON. Verify the provider instance, subscription, local file, library ID and user access. Test the reference privately in MA. For unexpected failures, the provider log records only the exception class. A pairing error requires a fresh code. For throttling, wait a minute.
-- The scanner omits track metadata. MA Now Playing, speaker displays, other apps, private mapping settings and MA diagnostics can reveal it. Avoid showing them to participants.
+Each successful scan replaces the selected queue and turns off shuffle, repeat and autoplay for it. Music Assistant handles audio playback and may apply its own source-selection rules. If you're avoiding spoilers, keep Music Assistant's Now Playing screen, speaker displays, and your mapping file out of view.
 
-## Verification and releases
+## Development and releases
 
-Use Node 24 for frontend work. The TypeScript build bundles ZXing locally. The browser library is MIT licensed and the decoder uses Apache-2.0. No runtime CDN is needed.
+The real Music Assistant test fixture covers loading, configuration and pairing. Automated playback tests use simulated player and music provider calls. Chromium tests cover QR decoding and manual entry. Physical cards, iPhone Safari, Sonos and live Spotify playback still need hands-on verification.
 
 ```sh
 uv sync --locked
@@ -88,6 +105,11 @@ uv run ruff format --check .
 uv run mypy
 uv run codespell
 uv run pytest -q
+```
+
+Use Node.js 24 to rebuild and test the frontend.
+
+```sh
 cd frontend
 npm ci
 npm run check
@@ -96,6 +118,4 @@ npx playwright install chromium
 npm test
 ```
 
-Set CHROMIUM_PATH to an installed Chromium executable to skip the browser download. Commit the rebuilt card_scanner/index.html with frontend changes. For hardware acceptance, pair over HTTPS on an iPhone, scan two known cards in succession on a test Sonos speaker and group, and confirm only the second continues. Check pause, resume, restart, stop, manual entry and a rejected unknown card while playing. Start another track in MA before a timer expires and confirm it continues. Check the scanner for spoilers throughout.
-
-Before publishing, verify the owner, support link, domain availability, release channel and [catalog rules](https://github.com/music-assistant/.github/blob/main/COMMUNITY_CATALOG_RULES.md). No card_scanner conflict appeared in the checked server or catalog. Follow the [registry instructions](https://github.com/music-assistant/community-catalog) for a public open-source repository, CI catalog checks, a published non-prerelease semantic version tag and submission. MA takes the release version from the tag. The manifest declares alpha stage. No catalog approval or production installation is implied. To update the development pin use `uv run python scripts/server_pin.py VERSION`, then `uv lock` and rerun all checks.
+Include the rebuilt `card_scanner/index.html` with frontend changes. For a release, run CI, publish a semantic version tag as a GitHub Release, and follow the Music Assistant community catalog submission process. Catalog listing requires a public open-source repository and passing checks. [Community catalog requirements](https://github.com/music-assistant/community-catalog#for-provider-maintainers)
