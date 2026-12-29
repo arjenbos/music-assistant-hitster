@@ -20,6 +20,7 @@ def test_index() -> None:
     assert len(cards) == 4
     assert cards[parse(URL)] == ROW["track"]
     assert parse(URL.replace("https", "http")) == ("nl", "Demo-01", "001")
+    assert parse(URL.removeprefix("https://")) == parse(URL)
     with pytest.raises(KeyError):
         _ = cards[parse(URL + "1")]
 
@@ -32,6 +33,8 @@ def test_index() -> None:
         URL + "/",
         URL + "0" * 260,
         URL.replace(".com", ".com.evil"),
+        URL.removeprefix("https://").replace(".com", ".com.evil"),
+        URL.removeprefix("https://") + "?",
         URL.replace(".com", "@example.org"),
         URL.replace("https", "file"),
         URL.replace("nl", "NL"),

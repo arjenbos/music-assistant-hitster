@@ -2,48 +2,38 @@
 
 Scan a physical HITSTER card with your phone and play its track through Music Assistant. Choose a speaker or group, play the whole song or set a time limit, and use the scanner's pause, restart and stop controls. The scanner keeps the song title and artist off its screen.
 
-Card Scanner is an independent community plugin. Bring your own card-to-track mappings and play from Spotify Premium or the Local files provider you've already set up in Music Assistant.
+Card Scanner is an independent community plugin. It includes a Spotify mapping for supported cards. You can also add optional overrides for tracks in your Music Assistant library.
 
-## Install Card Scanner
+## Test locally with Docker Compose
 
-Card Scanner is an alpha plugin distributed from this repository. The tested Music Assistant build is **2.12.0.dev2026122803**. Compatibility with other builds, including 2.11, is unverified. Use a separate test machine or VM if you already run Music Assistant.
-
-### Use the pinned test server
-
-On Linux, install Git, [uv](https://docs.astral.sh/uv/) and FFmpeg 8 or newer. The checkout uses Python 3.14 and includes the built scanner, so you only need Node.js if you plan to change the frontend.
+With Docker running, start the test server from the repository root.
 
 ```sh
-git clone https://github.com/arjenbos/music-assistant-hitster.git
-cd music-assistant-hitster
-uv sync --locked --python 3.14
-./scripts/run.sh
+docker compose up -d --pull always
 ```
 
-Open the setup address printed in the terminal and create a test administrator. In Music Assistant, go to **Settings → Providers**, choose **Add provider**, and select **Card Scanner**. The script loads the plugin from your checkout and stores test server data in `.data/`.
+Open [Music Assistant](http://localhost:8095) and create a test administrator. Open **Settings → Marketplace**, search for **Card Scanner**, and select **Add**. Compose makes the plugin from your checkout available in the Marketplace and saves test settings in a dedicated Docker volume.
 
-### Use Docker with the Music Assistant nightly
+Compose uses the official `latest` tag, which tracks stable releases. The Python test environment pins the stable release in `pyproject.toml` and `uv.lock` for reproducible checks.
 
-This option uses the development image's repository loader and requires a publicly accessible checkout of the repository on GitHub. Run it on a separate Linux host or VM because the container shares the host's network ports. The nightly image may use a different server version from the tested build.
+| Task | Command |
+| --- | --- |
+| Follow server logs | `docker compose logs -f` |
+| Reload the plugin after edits | `docker compose restart` |
+| Stop the server and keep test settings | `docker compose down` |
 
-```sh
-docker run --rm --network host \
-  -v ma-card-scanner-test:/data \
-  -e PROVIDER_REPO=arjenbos/music-assistant-hitster@main \
-  ghcr.io/music-assistant/server:dev
-```
-
-Open `http://<test-host>:8095`, finish Music Assistant setup, and add **Card Scanner** under **Settings → Providers**. The named volume keeps your test settings between runs. See the [Music Assistant provider installation guide](https://contributors.music-assistant.io/providers/building-a-provider/).
+The Compose setup binds to localhost for desktop browser testing. Use **Enter card manually** to try a card URL from your desktop. For Sonos discovery, use a separate Linux test host or VM with host networking. For phone camera access, follow the HTTPS setup below.
 
 ## Play your first card
 
-1. **Check playback in Music Assistant.** Set up a Spotify Premium provider or import tracks with **Local files**. Confirm that you can play a track on the speaker or group you want to use.
-2. **Add a card mapping.** In Card Scanner settings, paste a JSON array into **Card mapping (JSON)**. Start with one card using the example below. Choose a default speaker or group and, if you use Spotify, select your Spotify account there too. Save the settings.
-3. **Pair your phone.** Choose **Open Card Scanner pairing** in settings or **Card Scanner** in the Music Assistant menu. Open `https://<your-music-assistant-host>/card-scanner` in a separate Safari tab and enter the one-time code within two minutes. Use the same host you use to access Music Assistant.
+1. **Check playback in Music Assistant.** Set up a Spotify Premium provider and confirm that it can play a track on your chosen speaker or group. To use **Local files** for a card, add an override as described below.
+2. **Configure Card Scanner.** Choose a default speaker or group. Select a Spotify account if you have multiple accessible accounts. Leave **Card mapping overrides (JSON)** empty to use the bundled mapping.
+3. **Pair the scanner.** Choose **Card Scanner** in the Music Assistant menu to get a one-time code. Open `/card-scanner` in a separate browser tab on the same address you use for Music Assistant and enter the code within two minutes. With Compose, use [the local scanner](http://localhost:8095/card-scanner).
 4. **Scan a card.** Select the speaker, tap **Scan card**, and allow camera access. You can also paste the full card URL under **Enter card manually**. Tap **Scan another card** to scan again.
 
 Cards play automatically by default. Turn off **Play immediately after scanning** if you prefer to press Play yourself. Leave the playback limit at `0` for the whole song or enter a limit between 1 and 3,600 seconds.
 
-### Make a card mapping
+### Override an individual card
 
 For a card with the example URL `https://www.hitstergame.com/nl/Demo-01/001`, the path gives you the region `nl`, the edition `Demo-01`, and the card number `001`.
 
@@ -58,14 +48,14 @@ For a card with the example URL `https://www.hitstergame.com/nl/Demo-01/001`, th
 ]
 ```
 
-Replace the example values with your card's path and its track reference. Use one row per card and keep all four values in quotes. Preserve letter case and leading zeroes, and include each card only once. To add more cards, paste the updated array into settings and save again. Keep your mapping file private. The [example mapping file](examples/cards.json) includes both track types.
+Replace the example values with your card's path and track reference, then paste the array into **Card mapping overrides (JSON)**. Use one row per card, keep all four values in quotes, and preserve letter case and leading zeroes. The [example mapping file](examples/cards.json) includes both track types.
 
 | Source | What goes in the `track` field |
 | --- | --- |
 | Spotify Premium | `spotify://track/<id>`, using the 22-character ID after `/track/` in a Spotify share link. Leave out the query string. |
 | Local files | `library://track/<id>`, using the numeric Music Assistant library track ID. The track must be available through **Local files**. |
 
-Supported card URLs use `http://www.hitstergame.com/<region>/<edition>/<card>` or the same address with HTTPS. Use a two-letter lowercase region, an edition made of letters, digits, hyphens or underscores, and a card number made of digits. The scanner expects exactly those three path segments, with no trailing slash, query string or fragment. Card Scanner reads the address as an identifier and uses your mapping. A vendor lookup would require permission for automated use, so the current release uses private mappings.
+Supported card URLs use `www.hitstergame.com/<region>/<edition>/<card>`, with or without an HTTP or HTTPS prefix. Use a two-letter lowercase region, an edition made of letters, digits, hyphens or underscores, and a card number made of digits. The scanner expects exactly those three path segments, with no trailing slash, query string or fragment. An override matches all three components. The bundled mapping looks up the card number within the publisher's globally unique edition ID.
 
 ## Enable the phone camera
 
@@ -86,17 +76,17 @@ Install and trust Caddy's issuing CA on the phone for this example. Keep the sit
 
 | What you see | What to check |
 | --- | --- |
-| Card Scanner is missing from the provider list | Start Music Assistant with the checkout script or the Docker development image above. Check the startup logs for a provider load error. |
+| Card Scanner is missing from the Marketplace | Run `docker compose up -d --pull always`, then check `docker compose logs music-assistant` for a provider load error. |
 | Safari can't open the camera | Open the scanner in its own tab over trusted HTTPS and check Safari's camera permission. Use manual entry to test the rest of the setup. |
 | Pairing code is rejected | Get a fresh code from Music Assistant and enter it within two minutes. |
 | The speaker list is empty | Confirm the speaker is available, your account can control it, and it has an active Music Assistant queue. Check group member access if you use a group. |
-| A card doesn't play | Compare the card URL with your mapping, especially leading zeroes. Test the exact track on the chosen speaker and confirm your account can use that music source. |
+| A card doesn't play | Check the message on the scanner. Run `docker compose logs -f music-assistant` and look for `Scan failed during` to identify the failed step and exception type without revealing the track. |
 
 Each successful scan replaces the selected queue and turns off shuffle, repeat and autoplay for it. Music Assistant handles audio playback and may apply its own source-selection rules. If you're avoiding spoilers, keep Music Assistant's Now Playing screen, speaker displays, and your mapping file out of view.
 
 ## Development and releases
 
-The real Music Assistant test fixture covers loading, configuration and pairing. Automated playback tests use simulated player and music provider calls. Chromium tests cover QR decoding and manual entry. Physical cards, iPhone Safari, Sonos and live Spotify playback still need hands-on verification.
+The backend tests cover provider loading, configuration, pairing and simulated playback. Chromium tests cover QR decoding and manual entry.
 
 ```sh
 uv sync --locked
@@ -119,3 +109,16 @@ npm test
 ```
 
 Include the rebuilt `card_scanner/index.html` with frontend changes. For a release, run CI, publish a semantic version tag as a GitHub Release, and follow the Music Assistant community catalog submission process. Catalog listing requires a public open-source repository and passing checks. [Community catalog requirements](https://github.com/music-assistant/community-catalog#for-provider-maintainers)
+
+### Refresh the bundled mapping
+
+CI checks the published file's SHA-256 against the recorded source checksum and regenerates the index to verify the bundled copy. When the publisher updates the file, run the following from the repository root and include the updated index and checksum in the same change.
+
+```sh
+source_file="$(mktemp)"
+curl --fail --silent --show-error --max-time 30 --max-filesize 10000000 \
+  --output "$source_file" \
+  https://hitster.jumboplay.com/hitster-assets/gameset_database.json &&
+  python3 scripts/sync_gameset.py "$source_file" --write
+rm -f "$source_file"
+```

@@ -27,6 +27,16 @@ if TYPE_CHECKING:
     from music_assistant.mass import MusicAssistant
 
 
+class ScanError(ValueError):
+    """A spoiler-safe failure at a known step in a scan."""
+
+    def __init__(self, stage: str, message: str, status: int = 400) -> None:
+        """Store the fixed diagnostic and its HTTP status."""
+        super().__init__(message)
+        self.stage = stage
+        self.status = status
+
+
 def sources(mass: MusicAssistant) -> dict[str, MusicProvider]:
     """Only loaded music sources visible to the caller."""
     return {
@@ -41,9 +51,16 @@ async def resolve(mass: MusicAssistant, ref: str, spotify: str) -> Track:
     kind, item = ref.split("://track/")
     allowed = sources(mass)
     if kind == "spotify":
-        if spotify not in allowed or allowed[spotify].domain != "spotify":
-            raise ValueError
-        track = await allowed[spotify].get_track(item)
+        accounts = {
+            pid: provider for pid, provider in allowed.items() if provider.domain == "spotify"
+        }
+        if not spotify and len(accounts) == 1:
+            spotify = next(iter(accounts))
+        if spotify not in accounts:
+            raise ScanError(
+                "source selection", "Check the Spotify account in Card Scanner settings"
+            )
+        track = await accounts[spotify].get_track(item)
     else:
         track = await mass.music.tracks.get_library_item(item)
     if not isinstance(track, Track) or track.item_id != item or not track.available:
@@ -82,7 +99,7 @@ def targets(mass: MusicAssistant) -> dict[str, tuple[str, PlayerQueue]]:
         queue = queues.get_active_queue(player.player_id)
         if not queue or not queue.available:
             continue
-        owner = mass.players.get_player(queues.player_id_for(queue.queue_id))
+        owner = mass.players.get_player(queue.queue_id)
         if (
             owner
             and owner.available_for_playback
@@ -161,7 +178,10 @@ class Playback:
         self, pid: str, action: str, seconds: int, ref: str = "", spotify: str = ""
     ) -> str:
         """Commit only if the target and source are still authorized."""
-        q = targets(self.mass)[pid][1]
+        target = targets(self.mass).get(pid)
+        if target is None:
+            raise ScanError("speaker selection", "Choose an available speaker in Card Scanner")
+        _, q = target
         qid = q.queue_id
         s = self.sessions[qid]
         if action == "status":
@@ -172,12 +192,32 @@ class Playback:
         epoch = s.serial
         track = None
         if action == "scan":
-            async with asyncio.timeout(15):
-                track = await resolve(self.mass, ref, spotify)
+            try:
+                async with asyncio.timeout(15):
+                    track = await resolve(self.mass, ref, spotify)
+            except ScanError:
+                raise
+            except Exception as exc:
+                raise ScanError(
+                    "track resolution", "Track unavailable from the selected music source", 503
+                ) from exc
         async with s.lock:
-            if self.closed or epoch != s.serial or targets(self.mass)[pid][1] is not q:
+            if (
+                self.closed
+                or epoch != s.serial
+                or targets(self.mass).get(pid, ("", None))[1] is not q
+            ):
                 return "superseded"
-            return await self.commit(s, q, pid, action, seconds, track=track)
+            try:
+                return await self.commit(s, q, pid, action, seconds, track=track)
+            except Exception as exc:
+                if action != "scan":
+                    raise
+                raise ScanError(
+                    "queue playback",
+                    "Music Assistant could not start playback on this speaker",
+                    503,
+                ) from exc
 
     async def commit(  # noqa: PLR0913
         self,
@@ -203,7 +243,6 @@ class Playback:
                 option=QueueOption.REPLACE,
                 radio_mode=False,
                 shuffle=False,
-                start_from_beginning=True,
             )
             first = queues.get_item(qid, 0)
             if not first or first is previous or first.uri != track.uri:

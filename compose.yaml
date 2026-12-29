@@ -1,0 +1,15 @@
+name: card-scanner-local
+
+services:
+  music-assistant:
+    image: ghcr.io/music-assistant/server:latest
+    environment:
+      PYTHONDEVMODE: "1"
+    command: ["--dev-providers-dir", "/dev-providers"]
+    network_mode: host
+    volumes:
+      - test-data:/data
+      - ./card_scanner:/dev-providers/card_scanner:ro
+
+volumes:
+  test-data:

@@ -1,9 +1,41 @@
-import { BrowserQRCodeReader, type IScannerControls } from "@zxing/browser";
+import {
+	BrowserQRCodeReader,
+	HTMLCanvasElementLuminanceSource,
+	type IScannerControls,
+} from "@zxing/browser";
+import {
+	BinaryBitmap,
+	ChecksumException,
+	FormatException,
+	HybridBinarizer,
+	NotFoundException,
+} from "@zxing/library";
+
+class CardQRCodeReader extends BrowserQRCodeReader {
+	override decodeFromCanvas(canvas: HTMLCanvasElement) {
+		const source = new HTMLCanvasElementLuminanceSource(canvas);
+		try {
+			return this.decodeBitmap(new BinaryBitmap(new HybridBinarizer(source)));
+		} catch (error) {
+			if (
+				!(error instanceof NotFoundException) &&
+				!(error instanceof FormatException) &&
+				!(error instanceof ChecksumException)
+			) {
+				throw error;
+			}
+			return this.decodeBitmap(
+				new BinaryBitmap(new HybridBinarizer(source.invert())),
+			);
+		}
+	}
+}
+
 const el = (id: string) => document.getElementById(id) as HTMLElement;
 const input = (id: string) => el(id) as HTMLInputElement;
 const player = el("player") as HTMLSelectElement;
 const video = document.querySelector("video") as HTMLVideoElement;
-const reader = new BrowserQRCodeReader();
+const reader = new CardQRCodeReader();
 let token = "",
 	pending = "",
 	state = "ready",
@@ -45,12 +77,15 @@ async function request(action: string, extra: Record<string, string> = {}) {
 			el("pair").hidden = false;
 			el("panel").hidden = true;
 		}
+		const error = await res.json().catch(() => null);
 		throw new Error(
 			res.status === 403
 				? "Pair again or check access"
 				: res.status === 429
 					? "Wait a minute and try again"
-					: "Check card, source and speaker",
+					: typeof error?.status === "string"
+						? error.status
+						: "Check card, source and speaker",
 		);
 	}
 	return res.json();

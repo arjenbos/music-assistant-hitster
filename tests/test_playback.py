@@ -79,13 +79,26 @@ async def test_exact(mass: MagicMock) -> None:
     player = Playback(mass)
     for bad in (object(), first.get_track.return_value, None):
         second.get_track.return_value = bad
-        with pytest.raises(ValueError, match=r"^$"):
+        with pytest.raises(ValueError, match="Track unavailable from the selected music source"):
             await player.run("speaker", "scan", 0, REF, "second")
     first.available = False
-    with pytest.raises(ValueError, match=r"^$"):
+    with pytest.raises(ValueError, match="Check the Spotify account"):
         await player.run("speaker", "scan", 0, REF, "first")
     mass.player_queues.play_media.assert_not_awaited()
     mass.player_queues.stop.assert_not_awaited()
+
+
+async def test_default_spotify_account(mass: MagicMock) -> None:
+    """Choose one accessible account when no account is configured."""
+    first, second = mass.get_providers_for_user.return_value
+    with pytest.raises(ValueError, match="Check the Spotify account"):
+        await resolve(mass, REF, "")
+    first.available = False
+    assert (await resolve(mass, REF, "")).item_id == ITEM
+    first.get_track.assert_not_awaited()
+    second.get_track.assert_awaited_once()
+    with pytest.raises(ValueError, match="Check the Spotify account"):
+        await resolve(mass, REF, "first")
 
 
 async def test_local(mass: MagicMock) -> None:
@@ -134,6 +147,8 @@ async def test_latest_and_controls(mass: MagicMock) -> None:
     assert args["queue_id"] == "group-queue"
     assert args["option"] == QueueOption.REPLACE
     assert not args["radio_mode"]
+    assert "start_from_beginning" not in args
+    assert "start_position" not in args
     queues.set_repeat.assert_awaited_once_with("group-queue", RepeatMode.OFF)
     queues.set_autoplay.assert_called_once_with("group-queue", autoplay_enabled=False)
     await p.run("speaker", "scan", 0, REF, "second")

@@ -13,6 +13,7 @@ try {
 	const calls = [];
 	const errors = [];
 	let auto = true;
+	let scanError = false;
 	page.on("pageerror", (e) => errors.push(e.message));
 	await page.route("**/*", (route) => {
 		const req = route.request();
@@ -21,6 +22,11 @@ try {
 		assert.equal(req.url(), "https://scanner.test/card-scanner/api");
 		const data = req.postDataJSON();
 		calls.push(data);
+		if (scanError && data.action === "scan")
+			return route.fulfill({
+				status: 503,
+				json: { status: "Music Assistant could not start playback on this speaker" },
+			});
 		return route.fulfill({
 			json: {
 				pair: { token: "fixture" },
@@ -47,9 +53,10 @@ try {
 		};
 	});
 	await page.click("#scan");
-	await page.fill("#url", url);
+	await page.fill("#url", url.replace("https://", ""));
 	await page.click("#manual button");
 	await page.waitForSelector("text=playing");
+	assert.equal(calls.find((x) => x.action === "scan").url, url.replace("https://", ""));
 	for (const id of ["toggle", "toggle", "restart", "stop"])
 		await page.click(`#${id}`);
 	assert.deepEqual(
@@ -67,13 +74,19 @@ try {
 		const ctx = canvas.getContext("2d");
 		navigator.mediaDevices.getUserMedia = async () => {
 			const stream = canvas.captureStream(10);
-			const timer = setInterval(() => ctx.drawImage(img, 0, 0), 100);
+			const timer = setInterval(() => {
+				ctx.filter = window.invertedQR ? "invert(1)" : "none";
+				ctx.drawImage(img, 0, 0);
+			}, 100);
 			window.camera = stream;
 			stream.getVideoTracks()[0].onended = () => clearInterval(timer);
 			return stream;
 		};
 	}, code.createDataURL(8));
 	for (let n = 2; n <= 3; n++) {
+		await page.evaluate((inverted) => {
+			window.invertedQR = inverted;
+		}, n === 3);
 		await page.click("#scan");
 		await page.waitForSelector("text=Ready · press Play");
 		assert.equal(await page.evaluate(() => window.camera.active), false);
@@ -83,6 +96,15 @@ try {
 		assert.equal(calls.filter((x) => x.action === "scan").length, n);
 		assert.equal(calls.at(-1).url, url);
 	}
+	scanError = true;
+	auto = true;
+	await connect();
+	await page.locator("summary").click();
+	await page.fill("#url", url);
+	await page.click("#manual button");
+	await page
+		.getByText("Music Assistant could not start playback on this speaker", { exact: true })
+		.waitFor();
 	assert.deepEqual(errors, []);
 } finally {
 	await browser.close();

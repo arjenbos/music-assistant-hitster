@@ -1,10 +1,9 @@
 {
  "config_entries":{
  "player":{"label":"Default speaker or group"},
- "spotify":{"label":"Spotify account","description":"Select an available Premium source for Spotify cards."},
- "cards":{"label":"Card mapping (JSON)","description":"Paste a JSON array from your private mapping file. See the documentation for the format."},
+ "spotify":{"label":"Spotify account","description":"Select a Premium source for Spotify cards. Leave empty to use the only accessible Spotify account."},
+ "cards":{"label":"Card mapping overrides (JSON)","description":"Optional overrides for individual cards, including tracks from Local files. Leave empty to use the bundled Spotify mapping."},
  "auto":{"label":"Play immediately after scanning"},
- "seconds":{"label":"Playback limit in seconds","description":"Zero plays the full track."},
- "open":{"label":"Open Card Scanner pairing"}
+ "seconds":{"label":"Playback limit in seconds","description":"Zero plays the full track."}
  }
 }

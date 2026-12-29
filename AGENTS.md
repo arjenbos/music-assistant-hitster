@@ -13,7 +13,7 @@ The primary target is a self-hosted Music Assistant server running in Docker on 
 - Inspect the repository, existing instructions, dependencies, and git status before editing. Preserve existing work.
 - If the repository is empty, bootstrap it using the current official Music Assistant community-provider template.
 - Prefer a native `PluginProvider` over a standalone service, music provider, Home Assistant integration, or fork of Music Assistant.
-- Target Music Assistant 2.11 or later initially; verify the exact supported server and Python versions against the current template and server code. Pin a compatible development revision and document the support matrix.
+- Target the latest stable Music Assistant release. Verify the supported Python version against upstream and pin the stable server release for reproducible Python tests.
 - Verify APIs against the matching upstream source code and tests. Do not invent interfaces or assume that examples from older MA versions still work.
 - Implement complete, tested functionality rather than scaffolding, mock-only UI, or unimplemented placeholders. Explain any external dependency that prevents an end-to-end test.
 - Use small, coherent changes. Do not add unnecessary dependencies, broad refactors, or unrelated features.
@@ -101,14 +101,8 @@ A publicly documented metadata endpoint has been reported at:
 https://hitster.jumboplay.com/hitster-assets/gameset_database.json
 ```
 
-Before enabling any integration with that endpoint:
-- Verify its current availability, schema, supported editions, access terms and permission for the intended automated use.
-- Do not assume it is a supported API or that public accessibility permits redistribution.
-- If use is permitted, fetch only the necessary track-identification metadata using documented/allowed means. Do not retrieve song audio, cover art, lyrics, game artwork, or card designs.
-- Do not bundle, publish, or commit a proprietary mapping database. If access or permitted use cannot be established, keep the remote resolver disabled and support a user-supplied mapping of their own cards to playable Music Assistant track references.
-- Use synthetic identifiers and fixtures for automated tests.
-
 Implementation:
+- Use synthetic identifiers and fixtures for automated tests.
 - Validate input length, scheme, hostname and identifier format using parsed URLs, not substring matching.
 - Allow only verified card URL formats. Never request arbitrary scanned URLs, follow arbitrary redirects or act as a generic URL proxy.
 - Normalize only where verified safe; avoid collisions between countries, editions and card numbers.
@@ -250,16 +244,13 @@ Manual acceptance on a separate test environment:
 
 ## Installation and delivery
 
-Support Music Assistant's official community-provider development workflow. In an isolated test environment, the current documentation shows a command resembling:
+Develop and test against the latest stable Music Assistant release. Use Docker Compose in an isolated test environment:
 
 ```bash
-docker run --rm --network host \
-  -v ma-card-scanner-test:/data \
-  -e PROVIDER_REPO=owner/repository@branch \
-  ghcr.io/music-assistant/server:dev
+docker compose up -d --pull always
 ```
 
-Verify the current upstream instructions before use. The repository-fetch workflow may require a public GitHub repository and nightly server; do not publish or push without instruction. For private/local development use the template's documented local provider folder and dev mode.
+Compose uses the official `latest` image and loads the provider from the local checkout in dev mode. Pin the corresponding stable release for Python tests; use the stable channel for community catalog checks. Do not publish or push without instruction.
 
 Do not run a second host-network MA server on the same host as the production server unless network/port isolation is explicitly configured. Prefer a separate VM or Proxmox CT for testing; use a dedicated test volume.
 

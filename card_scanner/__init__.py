@@ -11,7 +11,7 @@ from time import monotonic
 from typing import TYPE_CHECKING
 
 from aiohttp import web
-from music_assistant_models.config_entries import ConfigActionResult, ConfigEntry, ConfigValueOption
+from music_assistant_models.config_entries import ConfigEntry, ConfigValueOption
 from music_assistant_models.enums import ConfigEntryType as Kind
 
 from music_assistant.controllers.webserver.helpers.auth_middleware import (
@@ -22,7 +22,7 @@ from music_assistant.models.plugin import PluginProvider
 
 from .access import authorize
 from .cards import index, parse, unique
-from .playback import Playback, sources, targets
+from .playback import Playback, ScanError, sources, targets
 
 if TYPE_CHECKING:
     from music_assistant_models.config_entries import ProviderConfig
@@ -45,7 +45,6 @@ class Scanner(PluginProvider):
     async def get_config_entries(self) -> tuple[ConfigEntry, ...]:
         """Offer current speakers and accounts by instance."""
         return (
-            ConfigEntry(key="open", type=Kind.ACTION, action="open", required=False),
             ConfigEntry(
                 key="player",
                 type=Kind.STRING,
@@ -64,23 +63,23 @@ class Scanner(PluginProvider):
                     if p.domain == "spotify"
                 ],
             ),
-            ConfigEntry(key="cards", type=Kind.STRING, default_value="[]", format="multiline"),
+            ConfigEntry(
+                key="cards",
+                type=Kind.STRING,
+                default_value="[]",
+                format="multiline",
+                required=False,
+            ),
             ConfigEntry(key="auto", type=Kind.BOOLEAN, default_value=True),
             ConfigEntry(key="seconds", type=Kind.INTEGER, default_value=0, range=(0, 3600)),
         )
-
-    async def handle_config_action(self, action: str) -> ConfigActionResult:
-        """Open the authenticated provider page."""
-        if action != "open":
-            raise ValueError
-        return ConfigActionResult(open_page="pair")
 
     async def update_config(self, config: ProviderConfig, changed_keys: set[str]) -> None:
         """MA stores before calling this hook. Restore the last valid index on error."""
         if "values/cards" in changed_keys:
             raw = config.get_value("cards", "[]")
             try:
-                await asyncio.to_thread(index, str(raw))
+                await asyncio.to_thread(index, str(raw or "[]"))
             except ValueError, TypeError, RecursionError:
                 self.mass.config.set_raw_provider_config_value(
                     self.instance_id, "cards", self.config.get_value("cards", "[]")
@@ -94,11 +93,15 @@ class Scanner(PluginProvider):
         """Validate all private configuration before exposing routes."""
         self.playback = Playback(self.mass)
         try:
-            self.cards = await asyncio.to_thread(index, self.get_config_value("cards", "[]"))
+            raw = self.get_config_value("cards", "[]")
+            self.cards = await asyncio.to_thread(index, raw or "[]")
         except ValueError, TypeError, RecursionError:
             raise ValueError(
                 "Invalid card mapping. Check fields, track format and duplicates."
             ) from None
+        self.bundled_cards: dict[str, dict[str, str]] = await asyncio.to_thread(
+            self.load_bundled_cards
+        )
         self.codes: dict[str, tuple[str, float]] = {}
         self.sessions: dict[str, tuple[str, float]] = {}
         self.requests: deque[float] = deque()
@@ -108,6 +111,21 @@ class Scanner(PluginProvider):
             register("/card-scanner", self.page, "GET"),
             register("/card-scanner/api", self.api, "POST"),
         ]
+
+    @staticmethod
+    def load_bundled_cards() -> dict[str, dict[str, str]]:
+        """Load the generated Spotify index from the provider package."""
+        path = Path(__file__).with_name("gameset.json")
+        cards: dict[str, dict[str, str]] = json.loads(path.read_text(encoding="utf-8"))
+        return cards
+
+    def card_reference(self, url: str) -> str:
+        """Use a private override before looking up a globally unique edition."""
+        key = parse(url)
+        if key in self.cards:
+            return self.cards[key]
+        _, edition, number = key
+        return f"spotify://track/{self.bundled_cards[edition][number]}"
 
     async def unload(self, is_removed: bool = False) -> None:  # noqa: FBT001, FBT002
         """Revoke pairings and release route registrations."""
@@ -172,11 +190,14 @@ class Scanner(PluginProvider):
             return web.Response(status=400)
         try:
             data = json.loads(await request.read(), object_pairs_hook=unique)
-            if not isinstance(data, dict) or not all(isinstance(v, str) for v in data.values()):
-                return web.Response(status=400)
             result = await self.dispatch(request, data)
         except PermissionError:
             return web.json_response({"status": "Pair again or check access"}, status=403)
+        except ScanError as exc:
+            self.logger.warning(
+                "Scan failed during %s (%s)", exc.stage, type(exc.__cause__ or exc).__name__
+            )
+            return web.json_response({"status": str(exc)}, status=exc.status)
         except KeyError, ValueError, RecursionError:
             return web.json_response({"status": "Check card, source and speaker"}, status=400)
         except Exception as exc:  # noqa: BLE001
@@ -184,8 +205,10 @@ class Scanner(PluginProvider):
             return web.json_response({"status": "Playback unavailable"}, status=503)
         return web.json_response(result, headers={"Cache-Control": "no-store"})
 
-    async def dispatch(self, request: web.Request, data: dict[str, str]) -> dict[str, object]:
+    async def dispatch(self, request: web.Request, data: object) -> dict[str, object]:
         """Resolve session to a fresh MA user on every call."""
+        if not isinstance(data, dict) or not all(isinstance(v, str) for v in data.values()):
+            raise ValueError
         action = data["action"]
         if action == "pair":
             self.limit(self.attempts, 20)
@@ -209,11 +232,18 @@ class Scanner(PluginProvider):
                     "players": {k: v[0] for k, v in targets(self.mass).items()},
                     "default": self.get_config_value("player", ""),
                     "auto": self.get_config_value("auto", default=True),
-                    "configured": bool(self.cards),
+                    "configured": bool(self.cards or self.bundled_cards),
                 }
             if action not in {"scan", "status", "restart", "pause", "resume", "stop"}:
                 raise ValueError
-            ref = self.cards[parse(data["url"])] if action == "scan" else ""
+            ref = ""
+            if action == "scan":
+                try:
+                    ref = self.card_reference(data.get("url", ""))
+                except ValueError as exc:
+                    raise ScanError("QR validation", "Unsupported card QR code") from exc
+                except KeyError as exc:
+                    raise ScanError("card lookup", "Card is missing from the mapping") from exc
             return {
                 "status": await self.playback.run(
                     data["player"],
